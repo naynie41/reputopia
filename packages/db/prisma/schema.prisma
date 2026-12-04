@@ -5,9 +5,9 @@
 // PHASE 2: async scoring — Transcript, Score (+ TranscriptStatus/ScoreStatus). The
 // pipeline runs in @sr/jobs (Inngest): transcribe (AssemblyAI) -> deterministic
 // metrics -> Claude scoring -> persist Score + update SkillProfile.
-// PHASE 3 (in progress): matchmaking — Scenario library + MatchRequest queue. Session
-// lobby fields land with the pairing/lobby work.
-// Later PRD §8 entities (Showcase, Shortlist, Notification, Report) arrive in their phases
+// PHASE 3: matchmaking — Scenario library + MatchRequest queue + Session lobby fields.
+// PHASE 4: practitioner portfolio — Showcase (per-rep visibility) + User.publicProfileEnabled.
+// Later PRD §8 entities (Shortlist, Notification, Report) arrive in their phases
 // via backward-compatible (expand-then-contract) migrations — do NOT add ahead of phase.
 //
 // Enums mirror packages/core/src/enums.ts — keep member names in sync.
@@ -84,6 +84,14 @@ enum RecordingStatus {
   FAILED // egress failed
 }
 
+// Who may see a rep (PRD FR-5). No Showcase row = PRIVATE. SHOWCASE = signed-in
+// recruiters/managers; PUBLIC = anyone with the link. Rule lives in @sr/core canViewRep.
+enum RepVisibility {
+  PRIVATE
+  SHOWCASE
+  PUBLIC
+}
+
 // Lifecycle of the AssemblyAI transcription job for a session (Phase 2).
 enum TranscriptStatus {
   PENDING // job submitted, not yet complete
@@ -121,6 +129,9 @@ model User {
   // Phase 3 reputation: incremented when the user no-shows / abandons a match (FR-12).
   noShowCount Int @default(0)
 
+  // Phase 4: opt-in shareable public profile (FR-28). Off by default — privacy first.
+  publicProfileEnabled Boolean @default(false)
+
   memberships  OrgMembership[]
   skillProfile SkillProfile?
 
@@ -134,6 +145,9 @@ model User {
 
   // Phase 3: matchmaking queue requests.
   matchRequests MatchRequest[]
+
+  // Phase 4: per-rep visibility choices.
+  showcases Showcase[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -222,6 +236,9 @@ model Session {
   // Phase 2: post-call async pipeline outputs.
   transcript Transcript?
   scores     Score[]
+
+  // Phase 4: the seller's visibility choice for this rep (absent = PRIVATE).
+  showcase Showcase?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -355,4 +372,23 @@ model MatchRequest {
 
   @@index([userId, status])
   @@index([status])
+}
+
+// A practitioner's visibility choice for one of their reps (PRD §8 Showcase, FR-5/FR-28).
+// One row per session; `userId` is the rep owner (the seller). Cascades with the session
+// and the user, so hard-deleting a rep or account removes it too.
+model Showcase {
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  sessionId String  @unique
+  session   Session @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  visibility RepVisibility @default(PRIVATE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, visibility])
 }

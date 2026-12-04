@@ -37,9 +37,6 @@ export function aggregate(
       ? Math.round(dimensions.reduce((s, d) => s + d.score * d.weight, 0) / weightSum)
       : 0;
 
-  const scoreFor = (dimKey: string): number | null =>
-    dimensions.find((d) => d.key === dimKey)?.score ?? null;
-
   return {
     overall,
     dimensions,
@@ -47,12 +44,25 @@ export function aggregate(
     growth_areas: response.growth_areas,
     moments: response.moments,
     deterministic: metrics,
-    track_scores: {
-      discovery: scoreFor(TRACK_DIMENSION.DISCOVERY),
-      objection: scoreFor(TRACK_DIMENSION.OBJECTION),
-      dm_setting: scoreFor(TRACK_DIMENSION.DM_SETTING),
-      closing: scoreFor(TRACK_DIMENSION.CLOSING),
-    },
+    track_scores: trackScoresFromDimensions(dimensions),
+  };
+}
+
+/**
+ * Map a rep's scored dimensions to the four track scores. Shared by `aggregate` (at
+ * scoring time) and the skill-trend read (FR-27), which rebuilds per-rep track scores
+ * from the persisted `dimensionsJson` — so the trend can never disagree with the fold.
+ */
+export function trackScoresFromDimensions(
+  dimensions: readonly Pick<ScoredDimension, "key" | "score">[],
+): ScoreResult["track_scores"] {
+  const scoreFor = (dimKey: string): number | null =>
+    dimensions.find((d) => d.key === dimKey)?.score ?? null;
+  return {
+    discovery: scoreFor(TRACK_DIMENSION.DISCOVERY),
+    objection: scoreFor(TRACK_DIMENSION.OBJECTION),
+    dm_setting: scoreFor(TRACK_DIMENSION.DM_SETTING),
+    closing: scoreFor(TRACK_DIMENSION.CLOSING),
   };
 }
 

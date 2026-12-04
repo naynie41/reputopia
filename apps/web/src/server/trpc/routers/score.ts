@@ -1,22 +1,25 @@
 import { TRPCError } from "@trpc/server";
 import {
+  canViewRep,
   sessionIdInputSchema,
   type DeterministicMetrics,
   type DiarizedTranscript,
   type Moment,
   type ScoredDimension,
 } from "@sr/core";
-import { createTRPCRouter, protectedProcedure } from "../init";
-import { ensureDbUser } from "../../users";
+import { createTRPCRouter, publicProcedure } from "../init";
+import { getViewer } from "../../users";
 import { getSignedPlaybackUrl } from "../../r2";
 
 /**
- * Read surface for the Phase 2 scoring pipeline — backs the rep detail view. Exposes the
+ * Read surface for the scoring pipeline: backs the rep detail view (FR-26). Exposes the
  * scored rep (status, score, diarized transcript, signed recording URL).
  *
- * Authorization (CLAUDE.md "authorize every read"): a user can read only their OWN reps,
- * i.e. sessions where they were the seller (the scored subject). The counterpart is not
- * scored in v1, and recruiter access to *showcased* reps arrives with Showcase (Phase 4).
+ * Authorization (CLAUDE.md "authorize every read"): enforced here by @sr/core
+ * `canViewRep`. The owner (the seller, the scored subject) always sees their rep; anyone
+ * else only if the owner made it PUBLIC, or SHOWCASE for recruiter-side viewers (FR-5,
+ * FR-34). It is a public procedure only so PUBLIC share links work signed out; every
+ * other case is decided by the same rule.
  */
 export const scoreRouter = createTRPCRouter({
   /**
@@ -24,8 +27,8 @@ export const scoreRouter = createTRPCRouter({
    * scoring hasn't started; otherwise the Score status drives the UI ("analysis in
    * progress" / ready / "scoring failed, retry", FR-23).
    */
-  getBySession: protectedProcedure.input(sessionIdInputSchema).query(async ({ ctx, input }) => {
-    const user = await ensureDbUser(ctx.clerkAuth.userId);
+  getBySession: publicProcedure.input(sessionIdInputSchema).query(async ({ ctx, input }) => {
+    const viewer = await getViewer(ctx.clerkAuth.userId);
 
     const session = await ctx.prisma.session.findUnique({
       where: { id: input.sessionId },
@@ -35,13 +38,20 @@ export const scoreRouter = createTRPCRouter({
         videoEnabled: true,
         recordingKey: true,
         recordingStatus: true,
+        createdAt: true,
+        showcase: { select: { visibility: true } },
+        seller: {
+          select: { id: true, name: true, avatarUrl: true, publicProfileEnabled: true },
+        },
       },
     });
     if (!session) throw new TRPCError({ code: "NOT_FOUND", message: "Session not found." });
-    // Own reps only: the rep belongs to the seller.
-    if (session.sellerId !== user.id) {
+
+    const visibility = session.showcase?.visibility ?? "PRIVATE";
+    if (!canViewRep({ viewer, ownerId: session.sellerId, visibility })) {
       throw new TRPCError({ code: "FORBIDDEN", message: "This rep isn't available to you." });
     }
+    const isOwner = viewer?.id === session.sellerId;
 
     const [score, transcript] = await Promise.all([
       ctx.prisma.score.findUnique({
@@ -59,6 +69,15 @@ export const scoreRouter = createTRPCRouter({
       : null;
 
     return {
+      isOwner,
+      visibility,
+      createdAt: session.createdAt,
+      owner: {
+        id: session.seller.id,
+        name: session.seller.name,
+        avatarUrl: session.seller.avatarUrl,
+        publicProfileEnabled: session.seller.publicProfileEnabled,
+      },
       status: score?.status ?? "NONE",
       transcriptStatus: transcript?.status ?? "NONE",
       recording: {
@@ -78,7 +97,8 @@ export const scoreRouter = createTRPCRouter({
             moments: (score.momentsJson ?? []) as Moment[],
             model: score.model,
             rubricVersion: score.rubricVersion,
-            error: score.error,
+            // Internal pipeline errors are for the owner only.
+            error: isOwner ? score.error : null,
           }
         : null,
       transcript: (transcript?.diarizedJson ?? null) as DiarizedTranscript | null,

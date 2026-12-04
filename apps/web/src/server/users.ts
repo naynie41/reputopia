@@ -18,6 +18,19 @@ export async function getDbUser(clerkUserId: string) {
 }
 
 /**
+ * The viewer for reads that also serve signed-out visitors (public reps/profiles):
+ * the DB user's id + role, or null when signed out / not yet synced. Never creates a row.
+ */
+export async function getViewer(clerkUserId: string | null | undefined) {
+  if (!clerkUserId) return null;
+  const user = await prisma.user.findUnique({
+    where: { clerkId: clerkUserId },
+    select: { id: true, role: true },
+  });
+  return user ?? null;
+}
+
+/**
  * Returns the Postgres User row for a Clerk user, creating it if missing.
  *
  * In production the Clerk webhook (`/api/webhooks/clerk`) is the source of truth and

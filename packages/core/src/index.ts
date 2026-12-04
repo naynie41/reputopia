@@ -4,3 +4,4 @@ export * from "./call";
 export * from "./scoring";
 export * from "./scenario";
 export * from "./matchmaking";
+export * from "./showcase";

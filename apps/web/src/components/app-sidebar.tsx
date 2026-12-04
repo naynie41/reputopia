@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { UserButton } from "@clerk/nextjs";
-import { Bot, LayoutDashboard, Users2, UserRound, Video } from "lucide-react";
+import { Bot, LayoutDashboard, ListVideo, Users2, UserRound, Video } from "lucide-react";
 import type { UserRole } from "@sr/core";
 import { cn } from "@/lib/utils";
 import { Avatar } from "@/components/ui/avatar";
@@ -19,7 +19,10 @@ function navForRole(role: UserRole): NavItem[] {
   ];
   const roleItems: NavItem[] = isRecruiterSide
     ? [{ label: "Candidates", href: "/candidates", icon: Users2, soon: true }]
-    : [{ label: "AI Training", href: "/ai-training", icon: Bot, soon: true }];
+    : [
+        { label: "My Reps", href: "/reps", icon: ListVideo },
+        { label: "AI Training", href: "/ai-training", icon: Bot, soon: true },
+      ];
   return [...common, ...roleItems, { label: "Profile", href: "/profile", icon: UserRound }];
 }
 
@@ -48,7 +51,7 @@ export function AppSidebar({
 
       <nav className="flex-1 space-y-1 px-3 py-2">
         {items.map((item) => {
-          const active = pathname === item.href;
+          const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
           const Icon = item.icon;
           const inner = (
             <span

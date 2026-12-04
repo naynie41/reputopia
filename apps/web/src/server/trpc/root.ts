@@ -6,6 +6,8 @@ import { scoreRouter } from "./routers/score";
 import { scenarioRouter } from "./routers/scenario";
 import { matchmakingRouter } from "./routers/matchmaking";
 import { lobbyRouter } from "./routers/lobby";
+import { repRouter } from "./routers/rep";
+import { showcaseRouter } from "./routers/showcase";
 
 export const appRouter = createTRPCRouter({
   profile: profileRouter,
@@ -15,6 +17,8 @@ export const appRouter = createTRPCRouter({
   scenario: scenarioRouter,
   matchmaking: matchmakingRouter,
   lobby: lobbyRouter,
+  rep: repRouter,
+  showcase: showcaseRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -7,6 +7,10 @@ const isPublicRoute = createRouteMatcher([
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/health",
+  // Phase 4 shareable pages. Data is still authorized per-procedure (canViewRep /
+  // publicProfileEnabled); these only skip the sign-in redirect.
+  "/u/(.*)",
+  "/share/(.*)",
   "/api/webhooks(.*)",
   // Inngest serve endpoint: requests are verified by INNGEST_SIGNING_KEY in the serve
   // handler, so it must bypass Clerk auth (otherwise the sync handshake/invokes 401).

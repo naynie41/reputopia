@@ -1,21 +1,19 @@
 "use client";
 
+import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
 import type { inferRouterOutputs } from "@trpc/server";
 import { getDimension, type Moment, type ScoredDimension } from "@sr/core";
 import type { AppRouter } from "@/server/trpc/root";
 import { useTRPC } from "@/trpc/client";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { clock, formatDate, scoreTone } from "./format";
+import { VisibilityControl } from "./visibility-control";
 
 type RepOutput = inferRouterOutputs<AppRouter>["score"]["getBySession"];
 type RepScore = NonNullable<RepOutput["score"]>;
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-
-/** mm:ss from seconds. */
-function clock(totalSeconds: number): string {
-  const s = Math.max(0, Math.round(totalSeconds));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-}
 
 /** Parse an evidence ref like "turn_12" → 12 (or null if it isn't a turn ref). */
 function turnIndex(ref: string): number | null {
@@ -27,12 +25,10 @@ function scrollToTurn(i: number) {
   document.getElementById(`turn-${i}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-function scoreTone(score: number): "success" | "brand" | "secondary" {
-  if (score >= 80) return "success";
-  if (score >= 60) return "brand";
-  return "secondary";
-}
-
+/**
+ * Rep detail (FR-26). Rendered in the app shell for the owner (or a recruiter viewing a
+ * showcased rep) and on the public /share page. What's visible is decided server-side.
+ */
 export function RepDetail({ sessionId }: { sessionId: string }) {
   const trpc = useTRPC();
   const repQuery = useQuery(
@@ -49,12 +45,13 @@ export function RepDetail({ sessionId }: { sessionId: string }) {
   );
 
   if (repQuery.isLoading) {
-    return <Centered>Loading your rep…</Centered>;
+    return <Centered>Loading rep…</Centered>;
   }
   if (repQuery.isError) {
+    const code = repQuery.error.data?.code;
     return (
       <Centered>
-        {repQuery.error.data?.code === "FORBIDDEN"
+        {code === "FORBIDDEN" || code === "NOT_FOUND"
           ? "This rep isn't available to you."
           : "We couldn't load this rep."}
       </Centered>
@@ -69,13 +66,40 @@ export function RepDetail({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="mx-auto max-w-4xl px-8 py-10">
-      <header className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Your rep</h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            AI analysis of your roleplay against the scoring rubric.
-          </p>
-        </div>
+      {rep.isOwner && (
+        <Link href="/reps" className="text-sm text-muted-foreground hover:text-foreground">
+          ← My reps
+        </Link>
+      )}
+      <header className="mt-2 flex items-center justify-between gap-4">
+        {rep.isOwner ? (
+          <div>
+            <h1 className="text-2xl font-bold tracking-tight">Your rep</h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              AI analysis of your roleplay against the scoring rubric · {formatDate(rep.createdAt)}
+            </p>
+          </div>
+        ) : (
+          <div className="flex items-center gap-3">
+            <Avatar src={rep.owner.avatarUrl} name={rep.owner.name ?? "Practitioner"} className="size-11" />
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight">
+                Rep by {rep.owner.name ?? "a practitioner"}
+              </h1>
+              <p className="mt-1 text-sm text-muted-foreground">
+                AI-scored roleplay · {formatDate(rep.createdAt)}
+                {rep.owner.publicProfileEnabled && (
+                  <>
+                    {" · "}
+                    <Link href={`/u/${rep.owner.id}`} className="underline underline-offset-4">
+                      View profile
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
+          </div>
+        )}
         {rep.status === "COMPLETE" ? (
           <Badge variant="success">Analysis ready</Badge>
         ) : failed ? (
@@ -84,6 +108,13 @@ export function RepDetail({ sessionId }: { sessionId: string }) {
           <Badge variant="brand">Analysis in progress</Badge>
         )}
       </header>
+
+      {/* Sharing is the owner's call, and only once there's a scored rep to share. */}
+      {rep.isOwner && rep.status === "COMPLETE" && (
+        <div className="mt-6 rounded-lg border p-4">
+          <VisibilityControl sessionId={sessionId} visibility={rep.visibility} />
+        </div>
+      )}
 
       {/* Recording player (signed URL). */}
       {rep.recording.url ? (
