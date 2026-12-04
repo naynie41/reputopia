@@ -1,6 +1,8 @@
-packages:
+﻿packages:
   - "apps/*"
   - "packages/*"
+  # Playwright end-to-end suite (own package so browser deps stay out of the app).
+  - "e2e"
 
 # create-next-app added these; keep so pnpm doesn't run their build scripts unprompted
 ignoredBuiltDependencies:

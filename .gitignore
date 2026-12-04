@@ -20,6 +20,11 @@ packages/db/generated/
 
 # testing
 coverage/
+# Playwright: reports, traces, and saved Clerk sessions (cookies — never commit)
+e2e/playwright-report/
+e2e/test-results/
+e2e/playwright/.clerk/
+e2e/blob-report/
 
 # misc
 .DS_Store
