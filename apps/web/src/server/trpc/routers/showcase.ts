@@ -3,12 +3,10 @@ import {
   publicProfileInputSchema,
   setPublicProfileInputSchema,
   setRepVisibilityInputSchema,
-  visibleRepVisibilities,
-  type RepVisibility,
 } from "@sr/core";
 import { createTRPCRouter, protectedProcedure, publicProcedure } from "../init";
-import { ensureDbUser, getViewer } from "../../users";
-import { scenariosById } from "./rep";
+import { ensureDbUser } from "../../users";
+import { listVisibleReps, resolveRepViewer } from "../../access/rep-access";
 
 /**
  * Practitioner portfolio curation (PRD FR-5, FR-28). Writes are owner-only: the target
@@ -68,11 +66,12 @@ export const showcaseRouter = createTRPCRouter({
 
   /**
    * A practitioner's shareable profile (FR-28). Exists only if they turned it on (the
-   * owner can always preview their own). Lists only the reps this viewer may see:
-   * PUBLIC for everyone, plus SHOWCASE for recruiter-side viewers. Never returns email.
+   * owner can always preview their own). Lists only the reps this viewer may see, via the
+   * rep-access chokepoint: PUBLIC for everyone, plus SHOWCASE for recruiter access.
+   * Never PRIVATE. Never returns email.
    */
   publicProfile: publicProcedure.input(publicProfileInputSchema).query(async ({ ctx, input }) => {
-    const viewer = await getViewer(ctx.clerkAuth.userId);
+    const viewer = await resolveRepViewer(ctx.prisma, ctx.clerkAuth);
 
     const user = await ctx.prisma.user.findUnique({
       where: { id: input.userId },
@@ -92,38 +91,16 @@ export const showcaseRouter = createTRPCRouter({
       },
     });
 
-    const isOwner = viewer?.id === input.userId;
+    const isOwner = viewer?.userId === input.userId;
     // Same NOT_FOUND for "no such user" and "profile is off" so the link doesn't reveal
     // whether an account exists.
     if (!user || user.role !== "PRACTITIONER" || (!user.publicProfileEnabled && !isOwner)) {
       throw new TRPCError({ code: "NOT_FOUND", message: "This profile isn't available." });
     }
 
-    // The owner previews exactly what the public sees, plus their recruiter-only reps
-    // (labelled in the UI) so they can check what they've shared.
-    const visibilities: RepVisibility[] = isOwner
-      ? ["SHOWCASE", "PUBLIC"]
-      : visibleRepVisibilities(viewer);
-
-    const showcases = await ctx.prisma.showcase.findMany({
-      where: { userId: user.id, visibility: { in: visibilities } },
-      orderBy: { createdAt: "desc" },
-      select: {
-        visibility: true,
-        session: {
-          select: {
-            id: true,
-            createdAt: true,
-            scenarioId: true,
-            scores: { where: { subjectUserId: user.id }, select: { overall: true, status: true } },
-          },
-        },
-      },
-    });
-    const scenarios = await scenariosById(
-      ctx.prisma,
-      showcases.map((s) => s.session.scenarioId),
-    );
+    // The owner previews what they've shared, recruiter-only reps included (labelled in
+    // the UI); everyone else gets exactly what the rule allows them.
+    const reps = await listVisibleReps(ctx.prisma, viewer, user.id);
 
     return {
       isOwner,
@@ -138,15 +115,7 @@ export const showcaseRouter = createTRPCRouter({
         publicProfileEnabled: user.publicProfileEnabled,
         skillProfile: user.skillProfile,
       },
-      reps: showcases
-        .filter((s) => s.session.scores[0]?.status === "COMPLETE")
-        .map((s) => ({
-          sessionId: s.session.id,
-          visibility: s.visibility,
-          createdAt: s.session.createdAt,
-          overall: s.session.scores[0]?.overall ?? null,
-          scenario: s.session.scenarioId ? (scenarios.get(s.session.scenarioId) ?? null) : null,
-        })),
+      reps,
     };
   }),
 });

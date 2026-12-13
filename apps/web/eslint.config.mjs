@@ -11,6 +11,21 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/no-explicit-any": "error",
     },
   },
+  {
+    // FR-34 guard: recruiter/manager-facing routers read reps ONLY through the rep-access
+    // chokepoint (src/server/access/rep-access.ts), never via Prisma directly.
+    files: ["src/server/trpc/routers/candidate.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "MemberExpression[object.property.name='prisma']",
+          message:
+            "Recruiter/manager routers must not query Prisma directly. Use src/server/access/rep-access.ts (showcased-only).",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

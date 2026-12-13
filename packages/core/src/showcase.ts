@@ -1,9 +1,9 @@
-import { z } from "zod";
-import type { UserRole } from "./enums";
+﻿import { z } from "zod";
+import type { OrgRole, UserRole } from "./enums";
 
 /**
- * Phase 4 — practitioner portfolio (PRD FR-5, FR-25–FR-28). Enums mirror the Prisma
- * enums in packages/db/prisma/schema.prisma — keep member names in sync.
+ * Phase 4 â€” practitioner portfolio (PRD FR-5, FR-25â€“FR-28). Enums mirror the Prisma
+ * enums in packages/db/prisma/schema.prisma â€” keep member names in sync.
  */
 
 /**
@@ -38,33 +38,73 @@ export type SetPublicProfileInput = z.infer<typeof setPublicProfileInputSchema>;
 export const publicProfileInputSchema = z.object({ userId: z.string().min(1) });
 export type PublicProfileInput = z.infer<typeof publicProfileInputSchema>;
 
-/** Roles allowed to see SHOWCASE reps (FR-34: recruiters only ever see showcased reps). */
-export function isRecruiterSide(role: UserRole): boolean {
-  return role === "RECRUITER" || role === "MANAGER" || role === "ADMIN";
+/**
+ * "Showcased" = the practitioner explicitly shared the rep: with recruiters (SHOWCASE)
+ * or with anyone holding the link (PUBLIC, a superset). PRIVATE is never showcased, and
+ * neither is a rep with no Showcase row.
+ */
+export const SHOWCASED_VISIBILITIES = ["SHOWCASE", "PUBLIC"] as const satisfies readonly RepVisibility[];
+
+export function isShowcased(visibility: RepVisibility): boolean {
+  return (SHOWCASED_VISIBILITIES as readonly RepVisibility[]).includes(visibility);
 }
+
+/** Clerk org role ("org:admin", "org:manager", "org:member"...) â†’ our OrgRole. */
+export function orgRoleFromClerk(clerkRole: string | null | undefined): OrgRole {
+  const normalized = (clerkRole ?? "").replace(/^org:/, "").toLowerCase();
+  if (normalized === "admin") return "ADMIN";
+  if (normalized === "manager") return "MANAGER";
+  return "RECRUITER";
+}
+
+/** Org roles that grant recruiter/manager access (an org admin runs a recruiter org). */
+export const RECRUITER_ORG_ROLES = ["RECRUITER", "MANAGER", "ADMIN"] as const satisfies readonly OrgRole[];
+
+/**
+ * Whether a user gets recruiter/manager access (FR-34): they hold a recruiter-side role in
+ * a Clerk organization AND their account isn't a practitioner account. Both are required:
+ * the org-role mapping defaults unknown Clerk roles to RECRUITER, so org membership alone
+ * must never be enough (e.g. a practitioner invited to a team or creating an org).
+ */
+export function hasRecruiterAccess(args: { userRole: UserRole; orgRoles: readonly OrgRole[] }): boolean {
+  if (args.userRole === "PRACTITIONER") return false;
+  return args.orgRoles.some((r) => (RECRUITER_ORG_ROLES as readonly OrgRole[]).includes(r));
+}
+
+/** A signed-in viewer as the rep rule sees them; `recruiterAccess` comes from hasRecruiterAccess. */
+export type RepViewer = { userId: string; recruiterAccess: boolean };
 
 /**
  * The single rep-read authorization rule (CLAUDE.md "authorize every read"). Pure, so it
- * is unit-tested and shared by every read path (rep detail, public profile).
+ * is unit-tested; every non-owner read path goes through it via the server access module.
  *
  * - The owner (the scored seller) always sees their own rep.
  * - PUBLIC reps are visible to anyone, signed in or not.
- * - SHOWCASE reps are visible to signed-in recruiter-side users only.
- * - PRIVATE reps are visible to the owner only.
+ * - SHOWCASE reps are visible to viewers with recruiter access only.
+ * - PRIVATE reps are visible to the owner only. Recruiters/managers NEVER see them.
  */
 export function canViewRep(args: {
-  viewer: { id: string; role: UserRole } | null;
+  viewer: RepViewer | null;
   ownerId: string;
   visibility: RepVisibility;
 }): boolean {
   const { viewer, ownerId, visibility } = args;
-  if (viewer?.id === ownerId) return true;
+  if (viewer?.userId === ownerId) return true;
   if (visibility === "PUBLIC") return true;
-  if (visibility === "SHOWCASE") return viewer !== null && isRecruiterSide(viewer.role);
+  if (visibility === "SHOWCASE") return viewer?.recruiterAccess === true;
   return false;
 }
 
-/** Visibilities a given viewer may see on someone else's portfolio. */
-export function visibleRepVisibilities(viewer: { role: UserRole } | null): RepVisibility[] {
-  return viewer && isRecruiterSide(viewer.role) ? ["SHOWCASE", "PUBLIC"] : ["PUBLIC"];
+/**
+ * Visibilities a viewer may list on a practitioner's portfolio. Lists never include
+ * PRIVATE reps, even for the owner (a portfolio is what's shared). Must agree with
+ * canViewRep for non-owners.
+ */
+export function repVisibilityScope(viewer: RepViewer | null, ownerId: string): RepVisibility[] {
+  if (viewer?.userId === ownerId || viewer?.recruiterAccess) return [...SHOWCASED_VISIBILITIES];
+  return ["PUBLIC"];
 }
+
+/** A candidate's showcased reps (recruiter/manager surface). */
+export const candidateIdInputSchema = z.object({ candidateId: z.string().min(1) });
+export type CandidateIdInput = z.infer<typeof candidateIdInputSchema>;

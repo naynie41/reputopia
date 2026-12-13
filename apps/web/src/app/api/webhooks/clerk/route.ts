@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { verifyWebhook } from "@clerk/nextjs/webhooks";
 import { prisma } from "@sr/db";
-import type { OrgRole } from "@sr/core";
+import { orgRoleFromClerk } from "@sr/core";
 
 /**
  * Clerk -> Postgres sync. Per the architecture rules, this webhook does MINIMAL
@@ -11,13 +11,6 @@ import type { OrgRole } from "@sr/core";
  * Idempotent: all writes are upserts/deletes keyed by Clerk ids, so redelivered
  * events are safe.
  */
-function mapOrgRole(clerkRole: string | undefined): OrgRole {
-  if (!clerkRole) return "RECRUITER";
-  const normalized = clerkRole.replace(/^org:/, "").toLowerCase();
-  if (normalized === "admin") return "ADMIN";
-  if (normalized === "manager") return "MANAGER";
-  return "RECRUITER";
-}
 
 export async function POST(req: NextRequest) {
   let evt;
@@ -84,7 +77,7 @@ export async function POST(req: NextRequest) {
       ]);
       if (!org || !user) break; // org/user event will arrive separately; redelivery reconciles.
 
-      const role = mapOrgRole(evt.data.role);
+      const role = orgRoleFromClerk(evt.data.role);
       await prisma.orgMembership.upsert({
         where: { userId_organizationId: { userId: user.id, organizationId: org.id } },
         create: { userId: user.id, organizationId: org.id, role },

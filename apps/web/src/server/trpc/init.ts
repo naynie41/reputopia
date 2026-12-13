@@ -3,6 +3,7 @@ import superjson from "superjson";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@sr/db";
 import { ensureDbUser } from "../users";
+import { resolveRepViewer } from "../access/rep-access";
 
 /**
  * tRPC context — built per request. Carries the Prisma client and the Clerk auth
@@ -48,4 +49,17 @@ export const adminProcedure = protectedProcedure.use(async ({ ctx, next }) => {
     throw new TRPCError({ code: "FORBIDDEN", message: "Admin access required." });
   }
   return next({ ctx: { ...ctx, dbUser } });
+});
+
+/**
+ * Requires recruiter/manager access: a recruiter-side Clerk org role (RECRUITER, MANAGER
+ * or ADMIN) on a non-practitioner account (@sr/core hasRecruiterAccess). Practitioners are
+ * denied. Adds the resolved `viewer` to context for the rep-access helpers.
+ */
+export const recruiterProcedure = protectedProcedure.use(async ({ ctx, next }) => {
+  const viewer = await resolveRepViewer(ctx.prisma, ctx.clerkAuth);
+  if (!viewer?.recruiterAccess) {
+    throw new TRPCError({ code: "FORBIDDEN", message: "Recruiter or manager access required." });
+  }
+  return next({ ctx: { ...ctx, viewer } });
 });

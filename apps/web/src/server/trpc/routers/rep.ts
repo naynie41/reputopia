@@ -3,24 +3,12 @@ import {
   trackScoresFromDimensions,
   type ScoredDimension,
 } from "@sr/core";
-import type { PrismaClient } from "@sr/db";
 import { createTRPCRouter, protectedProcedure } from "../init";
 import { ensureDbUser } from "../../users";
+import { scenariosById } from "../../scenarios";
 
 /** Most recent scored reps plotted on the dashboard trend (FR-27). */
 const TREND_POINTS = 30;
-
-/** Scenario titles for a set of sessions (Session.scenarioId is a plain id, no relation). */
-export async function scenariosById(prisma: PrismaClient, ids: (string | null)[]) {
-  const unique = [...new Set(ids.filter((id): id is string => id !== null))];
-  if (unique.length === 0) return new Map<string, ScenarioSummary>();
-  const rows = await prisma.scenario.findMany({
-    where: { id: { in: unique } },
-    select: { id: true, title: true, track: true, difficulty: true },
-  });
-  return new Map(rows.map((r) => [r.id, r]));
-}
-type ScenarioSummary = { id: string; title: string; track: string; difficulty: number };
 
 /**
  * The practitioner's own reps (PRD §5.6). Every read is scoped to the authenticated
