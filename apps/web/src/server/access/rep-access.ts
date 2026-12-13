@@ -6,10 +6,11 @@ import {
   isShowcased,
   orgRoleFromClerk,
   repVisibilityScope,
+  SHOWCASED_VISIBILITIES,
   type RepViewer,
   type RepVisibility,
 } from "@sr/core";
-import type { PrismaClient } from "@sr/db";
+import type { Prisma, PrismaClient } from "@sr/db";
 import { scenariosById } from "../scenarios";
 
 /**
@@ -45,6 +46,18 @@ export async function resolveRepViewer(
   const orgRoles = user.memberships.map((m) => m.role);
   if (clerkAuth.orgRole) orgRoles.push(orgRoleFromClerk(clerkAuth.orgRole));
   return { userId: user.id, recruiterAccess: hasRecruiterAccess({ userRole: user.role, orgRoles }) };
+}
+
+/**
+ * The recruiter candidate pool (FR-29/FR-34): practitioners with at least one SHOWCASED
+ * rep. Nobody a recruiter can't review is ever surfaced. Every candidate-pool query
+ * (search, facets) must include this filter.
+ */
+export function candidatePoolUserWhere() {
+  return {
+    role: "PRACTITIONER",
+    showcases: { some: { visibility: { in: [...SHOWCASED_VISIBILITIES] } } },
+  } satisfies Prisma.UserWhereInput;
 }
 
 /** Gate for reading ONE rep. Returns who owns it and how it's shared, or throws NOT_FOUND. */

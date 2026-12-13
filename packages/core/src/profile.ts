@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { experienceLevelSchema, onboardingChoiceSchema, trackSchema } from "./enums";
+import {
+  availabilitySchema,
+  experienceLevelSchema,
+  onboardingChoiceSchema,
+  trackSchema,
+} from "./enums";
 
 /**
  * Domain validation schemas for onboarding + profile editing (PRD FR-2, FR-3, FR-4).
@@ -34,6 +39,7 @@ export const practitionerProfileSchema = z.object({
   experienceLevel: experienceLevelSchema.optional(),
   industries: industriesSchema,
   primaryTrack: trackSchema.optional(),
+  availability: availabilitySchema.optional(),
   avatarUrl: z.string().url("Enter a valid image URL.").optional().or(z.literal("")),
 });
 export type PractitionerProfileInput = z.infer<typeof practitionerProfileSchema>;

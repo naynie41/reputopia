@@ -194,10 +194,12 @@ export const scoreSession: InngestFunction.Any = inngest.createFunction(
               }
             : { discovery: 0, objection: 0, dmSetting: 0, closing: 0, repsCount: 0 };
           const next = foldIntoSkillProfile(prev, result.track_scores);
+          // lastRepAt feeds the recruiter search recency filter/sort (Phase 5).
+          const lastRepAt = new Date();
           await tx.skillProfile.upsert({
             where: { userId: subjectUserId },
-            create: { userId: subjectUserId, ...next },
-            update: next,
+            create: { userId: subjectUserId, ...next, lastRepAt },
+            update: { ...next, lastRepAt },
           });
         }
 

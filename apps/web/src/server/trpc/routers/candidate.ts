@@ -1,14 +1,36 @@
-import { candidateIdInputSchema, sessionIdInputSchema } from "@sr/core";
+import {
+  candidateIdInputSchema,
+  candidateSearchInputSchema,
+  sessionIdInputSchema,
+} from "@sr/core";
 import { createTRPCRouter, recruiterProcedure } from "../init";
 import { authorizeShowcasedRep, listVisibleReps } from "../../access/rep-access";
+import {
+  candidateFacets,
+  getCandidateProfile,
+  searchCandidates,
+} from "../../access/candidate-search";
 import { loadRepPayload } from "../../rep-payload";
 
 /**
- * Recruiter/manager surface over practitioners' reps (PRD §5.7). Thin wrappers only:
- * every read goes through the rep-access chokepoint, which returns SHOWCASED reps only
- * (FR-34). This file may not use Prisma directly (ESLint enforces it).
+ * Recruiter/manager surface (PRD §5.7). Thin wrappers only: every read goes through the
+ * access layer (src/server/access), which only ever surfaces SHOWCASED reps and
+ * candidates who have one (FR-34). This file may not use Prisma directly (ESLint).
  */
 export const candidateRouter = createTRPCRouter({
+  /** Candidate search (FR-29): skill thresholds, experience, industries, recency, availability. */
+  search: recruiterProcedure
+    .input(candidateSearchInputSchema)
+    .query(({ ctx, input }) => searchCandidates(ctx.prisma, input)),
+
+  /** Filter options derived from the pool (industries actually in use). */
+  facets: recruiterProcedure.query(({ ctx }) => candidateFacets(ctx.prisma)),
+
+  /** One candidate's profile + showcased reps. NOT_FOUND unless they have a showcased rep. */
+  getProfile: recruiterProcedure
+    .input(candidateIdInputSchema)
+    .query(({ ctx, input }) => getCandidateProfile(ctx.prisma, ctx.viewer, input.candidateId)),
+
   /** A candidate's showcased, scored reps, newest first. Never includes PRIVATE reps. */
   listShowcasedReps: recruiterProcedure
     .input(candidateIdInputSchema)

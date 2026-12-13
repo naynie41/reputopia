@@ -86,6 +86,7 @@ export const profileRouter = createTRPCRouter({
           experienceLevel: input.experienceLevel ?? null,
           industries: input.industries,
           primaryTrack: input.primaryTrack ?? null,
+          availability: input.availability ?? null,
           avatarUrl: nullableText(input.avatarUrl),
         },
       });

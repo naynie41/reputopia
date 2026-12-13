@@ -18,7 +18,7 @@ function navForRole(role: UserRole): NavItem[] {
     { label: "Roleplays", href: "/roleplays", icon: Video },
   ];
   const roleItems: NavItem[] = isRecruiterSide
-    ? [{ label: "Candidates", href: "/candidates", icon: Users2, soon: true }]
+    ? [{ label: "Candidates", href: "/candidates", icon: Users2 }]
     : [
         { label: "My Reps", href: "/reps", icon: ListVideo },
         { label: "AI Training", href: "/ai-training", icon: Bot, soon: true },

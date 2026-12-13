@@ -4,6 +4,7 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  AVAILABILITIES,
   EXPERIENCE_LEVELS,
   TRACKS,
   practitionerProfileSchema,
@@ -18,6 +19,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { AVAILABILITY_LABEL } from "@/components/rep/format";
 
 const TRACK_LABELS: Record<(typeof TRACKS)[number], string> = {
   DM_SETTING: "DM / Cold setting",
@@ -68,6 +70,7 @@ export function ProfileForm() {
         experienceLevel: me.experienceLevel ?? undefined,
         industries: me.industries ?? [],
         primaryTrack: me.primaryTrack ?? undefined,
+        availability: me.availability ?? undefined,
         avatarUrl: me.avatarUrl ?? "",
       }}
     />
@@ -153,21 +156,38 @@ function PractitionerFields({
               </select>
             </Field>
           </div>
-          <Field label="Primary track">
-            <select
-              className={selectClass}
-              {...form.register("primaryTrack", {
-                setValueAs: (v) => (v === "" ? undefined : v),
-              })}
-            >
-              <option value="">—</option>
-              {TRACKS.map((t) => (
-                <option key={t} value={t}>
-                  {TRACK_LABELS[t]}
-                </option>
-              ))}
-            </select>
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Primary track">
+              <select
+                className={selectClass}
+                {...form.register("primaryTrack", {
+                  setValueAs: (v) => (v === "" ? undefined : v),
+                })}
+              >
+                <option value="">—</option>
+                {TRACKS.map((t) => (
+                  <option key={t} value={t}>
+                    {TRACK_LABELS[t]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Job search">
+              <select
+                className={selectClass}
+                {...form.register("availability", {
+                  setValueAs: (v) => (v === "" ? undefined : v),
+                })}
+              >
+                <option value="">Prefer not to say</option>
+                {AVAILABILITIES.map((a) => (
+                  <option key={a} value={a}>
+                    {AVAILABILITY_LABEL[a]}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
           <Field
             label="Industries (comma-separated)"
             error={form.formState.errors.industries?.message}

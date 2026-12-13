@@ -29,7 +29,16 @@ function scrollToTurn(i: number) {
  * Rep detail (FR-26). Rendered in the app shell for the owner (or a recruiter viewing a
  * showcased rep) and on the public /share page. What's visible is decided server-side.
  */
-export function RepDetail({ sessionId }: { sessionId: string }) {
+export function RepDetail({
+  sessionId,
+  backHref,
+  backLabel,
+}: {
+  sessionId: string;
+  /** Back link for non-owner contexts (e.g. a recruiter coming from a candidate). */
+  backHref?: string;
+  backLabel?: string;
+}) {
   const trpc = useTRPC();
   const repQuery = useQuery(
     trpc.score.getBySession.queryOptions(
@@ -66,11 +75,15 @@ export function RepDetail({ sessionId }: { sessionId: string }) {
 
   return (
     <div className="mx-auto max-w-4xl px-8 py-10">
-      {rep.isOwner && (
+      {rep.isOwner ? (
         <Link href="/reps" className="text-sm text-muted-foreground hover:text-foreground">
           ← My reps
         </Link>
-      )}
+      ) : backHref ? (
+        <Link href={backHref} className="text-sm text-muted-foreground hover:text-foreground">
+          ← {backLabel ?? "Back"}
+        </Link>
+      ) : null}
       <header className="mt-2 flex items-center justify-between gap-4">
         {rep.isOwner ? (
           <div>

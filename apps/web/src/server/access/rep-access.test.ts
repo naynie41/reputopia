@@ -215,6 +215,14 @@ describe("recruiter/manager access is showcased-only", () => {
         expect(reps.map((r) => r.sessionId).sort()).toEqual([...SHOWN].sort());
         const profile = await make().showcase.publicProfile({ userId: "p" });
         expect(profile.reps.map((r) => r.sessionId).sort()).toEqual([...SHOWN].sort());
+        const candidate = await make().candidate.getProfile({ candidateId: "p" });
+        expect(candidate.reps.map((r) => r.sessionId).sort()).toEqual([...SHOWN].sort());
+        expect(JSON.stringify(candidate)).not.toContain("@x.test"); // never an email
+      });
+
+      it("can't open the candidate profile of someone with nothing showcased", async () => {
+        expect(await codeOf(make().candidate.getProfile({ candidateId: "q" }))).toBe("NOT_FOUND");
+        expect(await codeOf(make().candidate.getProfile({ candidateId: "r" }))).toBe("NOT_FOUND");
       });
 
       it("never sees private data through ANY recruiter-facing path", async () => {
@@ -228,6 +236,7 @@ describe("recruiter/manager access is showcased-only", () => {
           }
         };
         await collect(api.candidate.listShowcasedReps({ candidateId: "p" }));
+        await collect(api.candidate.getProfile({ candidateId: "p" }));
         await collect(api.showcase.publicProfile({ userId: "p" }));
         for (const id of ALL_IDS) {
           await collect(api.candidate.getShowcasedRep({ sessionId: id }));
@@ -256,6 +265,9 @@ describe("recruiter procedures are gated to recruiter/manager org roles", () => 
       const api = make();
       expect(await codeOf(api.candidate.listShowcasedReps({ candidateId: "p" }))).toBe("FORBIDDEN");
       expect(await codeOf(api.candidate.getShowcasedRep({ sessionId: "s_showcase" }))).toBe("FORBIDDEN");
+      expect(await codeOf(api.candidate.getProfile({ candidateId: "p" }))).toBe("FORBIDDEN");
+      expect(await codeOf(api.candidate.search({}))).toBe("FORBIDDEN");
+      expect(await codeOf(api.candidate.facets())).toBe("FORBIDDEN");
       // Without recruiter access, a SHOWCASE rep isn't reachable via /share either.
       expect(await codeOf(api.score.getBySession({ sessionId: "s_showcase" }))).toBe("NOT_FOUND");
     });

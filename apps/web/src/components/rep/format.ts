@@ -33,6 +33,29 @@ export function formatDate(d: Date | string): string {
   return dateFormat.format(new Date(d));
 }
 
+export const EXPERIENCE_LABEL: Record<string, string> = {
+  STUDENT: "Student",
+  JUNIOR: "Junior",
+  MID: "Mid-level",
+  SENIOR: "Senior",
+  LEAD: "Lead",
+};
+
+export const AVAILABILITY_LABEL: Record<string, string> = {
+  OPEN: "Open to offers",
+  PASSIVE: "Open to the right role",
+  NOT_LOOKING: "Not looking",
+};
+
+const relative = new Intl.RelativeTimeFormat("en-US", { numeric: "auto" });
+/** "today", "3 days ago", "2 months ago". */
+export function formatRelative(d: Date | string, now = Date.now()): string {
+  const days = Math.round((new Date(d).getTime() - now) / 86_400_000);
+  if (Math.abs(days) < 30) return relative.format(days, "day");
+  if (Math.abs(days) < 365) return relative.format(Math.round(days / 30), "month");
+  return relative.format(Math.round(days / 365), "year");
+}
+
 export const VISIBILITY_LABEL = {
   PRIVATE: "Private",
   SHOWCASE: "Recruiters",

@@ -52,6 +52,13 @@ enum ExperienceLevel {
   LEAD
 }
 
+// A practitioner's job-search availability (Phase 5, FR-29 filter). Null = not set.
+enum Availability {
+  OPEN
+  PASSIVE
+  NOT_LOOKING
+}
+
 // Which side a user wants to play in matchmaking (PRD FR-9). EITHER fills whichever
 // seat the pairing needs.
 enum PreferredRole {
@@ -122,6 +129,7 @@ model User {
   industries      String[]         @default([])
   avatarUrl       String?
   primaryTrack    Track?
+  availability    Availability? // Phase 5: recruiter search filter
 
   // True once the user has completed first-login role selection (FR-2).
   onboardedAt DateTime?
@@ -153,6 +161,10 @@ model User {
   updatedAt DateTime @updatedAt
 
   @@index([role])
+  // Phase 5 candidate-search filters.
+  @@index([experienceLevel])
+  @@index([availability])
+  @@index([industries], type: Gin)
 }
 
 model Organization {
@@ -196,7 +208,19 @@ model SkillProfile {
   closing   Int @default(0)
   repsCount Int @default(0)
 
+  // Phase 5: when the latest rep was scored (candidate-search recency filter/sort).
+  // Set by the scoring pipeline; null until the first scored rep.
+  lastRepAt DateTime?
+
   updatedAt DateTime @updatedAt
+
+  // Candidate search filters + sorts on these (FR-29).
+  @@index([discovery])
+  @@index([objection])
+  @@index([dmSetting])
+  @@index([closing])
+  @@index([repsCount])
+  @@index([lastRepAt])
 }
 
 // A 1:1 live roleplay call (PRD §5.4 / §8 Session). Phase 1 has no Scenario or
